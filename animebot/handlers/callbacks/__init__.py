@@ -1,0 +1,31 @@
+"""Table de routage des boutons : un motif exact par action."""
+from . import anime, characters, library, navigation, profile
+
+ROUTES = [
+    (r"^page_(anime|character)_", navigation.on_search_page),
+    (r"^anime_\d+$", anime.on_anime),
+    (r"^synopsis_\d+$", anime.on_synopsis),
+    (r"^details_\d+$", anime.on_details),
+    (r"^studio_\d+$", anime.on_studio),
+    (r"^trailer_\d+$", anime.on_trailer),
+    (r"^similar_\d+$", anime.on_similar),
+    (r"^streaming_\d+$", anime.on_streaming),
+    (r"^top_[a-z]+_\d+$", navigation.on_top),
+    (r"^schedule_[a-z]+$", navigation.on_schedule),
+    (r"^anime_chars_\d+$", characters.on_anime_characters),
+    (r"^chars_page_\d+_\d+$", characters.on_characters_page),
+    (r"^character_-?\d+(_\d+)?$", characters.on_character),
+    (r"^bio_-?\d+$", characters.on_character_bio),
+    (r"^fav_\d+$", library.on_favorite),
+    (r"^lists_\d+$", library.on_lists),
+    (r"^watch_(plan|watch|comp|drop)_\d+$", library.on_watch_status),
+    (r"^progress_\d+(_(up|down|\d+))?$", library.on_progress),
+    (r"^profile_(main|back)$", profile.on_profile_menu),
+    (r"^profile_favorites$", profile.on_profile_favorites),
+    (r"^profile_watchlist$", profile.on_profile_watchlist),
+    (r"^watchlist_(plan|watch|comp|drop)$", profile.on_watchlist_category),
+    (r"^profile_stats$", profile.on_profile_stats),
+    (r"^profile_achievements$", profile.on_profile_achievements),
+    (r"^profile_recommendations$", profile.on_profile_recommendations),
+    (r"^noop$", navigation.on_noop),
+]
