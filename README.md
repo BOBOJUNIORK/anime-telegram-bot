@@ -52,14 +52,15 @@ Le bot fonctionne en *polling* : il n'a besoin d'aucun port ni d'aucune adresse 
 
 ## Versions
 
-- Testé avec Python 3.12 et 3.13 (intégration continue) et `python-telegram-bot==20.3`.
-- Avec `python-telegram-bot` 20.3, `httpcore 0.17.3` ne s'importe pas sur Python 3.14.6 : l'échec est observé à l'import. Utiliser 3.12 ou 3.13, ou migrer vers `python-telegram-bot` 22 (essayé : handlers et boutons valides sous 3.14.6, comportement réel non testé).
+- Testé en intégration continue avec Python 3.12, 3.13 et 3.14, et `python-telegram-bot==22.8`.
+- Ne pas revenir à `python-telegram-bot` 20.x : la 20.3 ne s'importe pas sur Python 3.14.6 (`httpcore 0.17.3`) et la 20.8 plante au démarrage dès Python 3.13 (`Updater`).
 
 ## Tests
 
 ```bash
 python tests/test_bot.py     # Telegram, AniList et traduction simulés : aucun réseau
 python tests/smoke_real.py   # contrôle avec la vraie bibliothèque python-telegram-bot
+python tests/test_real_flow.py   # chaque commande et bouton joués avec la vraie bibliothèque, Telegram intercepté
 ```
 
 Ils tournent automatiquement sur chaque *push* et *pull request* (`.github/workflows/ci.yml`),
