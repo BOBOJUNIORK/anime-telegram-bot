@@ -1,0 +1,6 @@
+# Dépôt en LF ; Git convertit selon le système au moment de l'extraction
+* text=auto
+*.py text eol=lf
+*.yml text eol=lf
+Dockerfile text eol=lf
+Procfile text eol=lf
