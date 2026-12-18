@@ -33,11 +33,11 @@ from telegram.request import BaseRequest  # noqa: E402
 
 assert "stubs" not in telegram.__file__, "ce test doit utiliser la vraie bibliothèque"
 
-from fakes import fake_anilist  # noqa: E402
+from fakes import fake_anilist, fake_animeschedule_get  # noqa: E402
 from animebot.database import db  # noqa: E402
 from animebot.handlers import register_handlers  # noqa: E402
 from animebot.handlers.callbacks import characters as characters_buttons  # noqa: E402
-from animebot.services import anilist  # noqa: E402
+from animebot.services import anilist, schedule  # noqa: E402
 from animebot.ui import formatting, views  # noqa: E402
 
 PHOTO = {"large": "https://example.org/personnage.jpg"}
@@ -167,13 +167,26 @@ class Runner:
         return self.request.calls[before:]
 
 
+def buttons_of(calls):
+    """callback_data de tous les boutons des messages envoyés (hors boutons-liens)."""
+    found = []
+    for _, params in calls:
+        markup = params.get("reply_markup")
+        markup = json.loads(markup) if isinstance(markup, str) else markup
+        for row in (markup or {}).get("inline_keyboard", []):
+            found += [(b["callback_data"]) for b in row if b.get("callback_data") and b["callback_data"] != "noop"]
+    return found
+
+
 SCENARIOS = (
-    [("text", t) for t in ("/start", "/help", "/aide", "/top", "/random", "/planning", "/planning monday",
+    [("text", t) for t in ("/start", "/help", "/aide", "/top", "/random", "/planning", "/planning monday", "/planning jeudi", "/planning today", "/planning n'importe quoi",
                            "/saison 2023 fall", "/personnage naruto", "/character naruto", "/recherche naruto",
                            "/anime naruto", "/profil", "naruto")]
     + [("click", d) for d in (
         "anime_1", "synopsis_1", "details_1", "studio_1", "trailer_1", "similar_1", "streaming_1",
-        "top_all_1", "top_tv_2", "top_favorite_1", "schedule_week", "schedule_today", "schedule_monday",
+        "top_all_1", "top_tv_2", "top_favorite_1", "schedule_week", "schedule_week_2", "schedule_today",
+        "schedule_monday", "schedule_thursday", "schedule_thursday_2", "schedule_thursday_3", "schedule_thursday_99",
+        "schedule_sunday",
         "anime_chars_1", "chars_page_1_1", "character_-5_1", "character_-5", "bio_-5",
         "fav_1", "fav_1", "lists_1", "watch_plan_1", "watch_drop_1", "progress_1", "progress_1_up",
         "progress_1_down", "progress_1_12", "profile_main", "profile_favorites", "profile_watchlist",
@@ -182,12 +195,18 @@ SCENARIOS = (
 )
 
 
-async def main():
+async def main(label):
     runner = Runner()
     await runner.start()
     problems = []
     sent = 0
-    for kind, value in SCENARIOS:
+    scenarios = list(SCENARIOS)
+    # clique sur chaque bouton affiché par les messages du planning (titres, pagination, jours)
+    for command in ("/planning thursday", "/planning"):
+        for button in buttons_of(await runner.play("text", command)):
+            scenarios.append(("click", button))
+    scenarios = list(dict.fromkeys(scenarios))
+    for kind, value in scenarios:
         calls = await runner.play(kind, value)
         if not calls:
             problems.append(f"{value} : aucune réponse envoyée")
@@ -204,17 +223,26 @@ async def main():
                 problems.append(f"{value} → {name} : {error}")
     problems += [f"exception dans un handler : {e}" for e in runner.errors]
     await runner.stop()
-    print(f"python-telegram-bot {telegram.__version__} : {len(SCENARIOS)} parcours joués, {sent} messages HTML contrôlés")
+    print(f"[{label}] python-telegram-bot {telegram.__version__} : {len(scenarios)} parcours joués, {sent} messages HTML contrôlés")
     if problems:
         sys.exit("\n".join(dict.fromkeys(problems)))
 
 
-if __name__ == "__main__":
+def run_pass(label, token=None):
+    """Une passe complète ; avec token, le planning vient d'AnimeSchedule (simulé), sinon d'AniList."""
+    schedule.reset_cache()
     db.db_path = os.path.join(tempfile.mkdtemp(), "test.db")
     db.init_db()
     with patch.object(anilist, "_anilist_request", fake_anilist_with_photos), \
+            patch.object(schedule, "ANIMESCHEDULE_TOKEN", token), \
+            patch.object(requests, "get", fake_animeschedule_get), \
             patch.object(views, "get_nautiljon_character_info", lambda name: None), \
             patch.object(characters_buttons, "get_nautiljon_character_info", lambda name: None), \
             patch.object(formatting, "translate_to_french", lambda text: text), \
             patch.object(requests, "head", side_effect=requests.exceptions.ConnectionError):
-        asyncio.run(main())
+        asyncio.run(main(label))
+
+
+if __name__ == "__main__":
+    run_pass("planning AniList")
+    run_pass("planning AnimeSchedule", token="jeton-de-test")

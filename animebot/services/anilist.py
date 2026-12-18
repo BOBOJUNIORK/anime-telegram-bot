@@ -278,25 +278,6 @@ def get_random_anime():
     return anime
 
 
-def get_schedule(day=None):
-    graphql_query = f"""
-    query {{
-      Page(perPage: 50) {{ media(type: ANIME, status: RELEASING, sort: POPULARITY_DESC) {{
-        {ANILIST_MEDIA_FIELDS}
-      }} }}
-    }}
-    """
-    data = _anilist_request(graphql_query)
-    anime_list = _normalize_anilist_media_list((data or {}).get("Page", {}).get("media"))
-    if day:
-        weekday = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-        target_day = weekday.index(day.lower()) if day.lower() in weekday else None
-        anime_list = [anime for anime in anime_list
-                      if (anime.get("airing_day") == target_day)]
-    _cache_anime_list(anime_list)
-    return anime_list
-
-
 ANILIST_CHARACTER_FIELDS = """
     id name { full native } description favourites
     image { large }

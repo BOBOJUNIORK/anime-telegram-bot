@@ -266,43 +266,6 @@ def format_top_anime_list(anime_list, filter_type, page, total_pages):
     return text
 
 
-def format_schedule(schedule_list, day=None):
-    """Formate le planning des sorties"""
-    day_names = {
-        "monday": "Lundi",
-        "tuesday": "Mardi",
-        "wednesday": "Mercredi",
-        "thursday": "Jeudi",
-        "friday": "Vendredi",
-        "saturday": "Samedi",
-        "sunday": "Dimanche",
-        "other": "Autre",
-        "unknown": "Inconnu"
-    }
-    
-    if day:
-        title = f"📅 <b>Sorties du {day_names.get(day, day)}</b>\n\n"
-    else:
-        title = "📅 <b>Sorties de la semaine</b>\n\n"
-    
-    if not schedule_list:
-        return title + "Aucune sortie prévue pour cette période."
-    
-    text = title
-    for anime in schedule_list[:10]:  # Limiter à 10 résultats
-        title = escape_html(decode_html_entities(anime.get("title", "Titre inconnu")))
-        score = escape_html(str(anime.get("score") or "N/A"))
-        text += f"• {title}"
-        if score != "N/A":
-            text += f" ⭐ {score}"
-        text += "\n"
-    
-    if len(schedule_list) > 10:
-        text += f"\n... et {len(schedule_list) - 10} autres"
-    
-    return text
-
-
 def format_watchlist_status(status, score=None, progress=None, episodes=None):
     """Formate le statut de visionnage"""
     status_names = {

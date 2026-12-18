@@ -7,10 +7,12 @@ from telegram.ext import ContextTypes
 
 from ..database import db
 from ..services.achievements import check_achievements
-from ..services.anilist import get_anime_by_season, get_random_anime, get_schedule, get_top_anime, search_character
+from ..services.anilist import get_anime_by_season, get_random_anime, get_top_anime, search_character
 from ..text_utils import escape_html, search_key
-from ..ui.formatting import format_schedule, format_top_anime_list
-from ..ui.keyboards import create_profile_keyboard, create_schedule_keyboard, create_search_pagination_keyboard, create_top_anime_keyboard
+from ..services.schedule import parse_day
+from ..ui.formatting import format_top_anime_list
+from ..ui.schedule_view import render_schedule
+from ..ui.keyboards import create_profile_keyboard, create_search_pagination_keyboard, create_top_anime_keyboard
 from ..ui.views import display_anime_with_navigation, display_character_info
 from .search import perform_search
 
@@ -200,26 +202,10 @@ async def random_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def planning_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Affiche le planning des sorties"""
+    """Planning des sorties : /planning [jour] (monday, lundi, today, aujourd'hui…)"""
     await update.message.reply_chat_action(action="typing")
-    
-    # Déterminer le jour actuel si non spécifié
-    day = context.args[0].lower() if context.args else None
-    day_names = {
-        "monday": "lundi", "tuesday": "mardi", "wednesday": "mercredi",
-        "thursday": "jeudi", "friday": "vendredi", "saturday": "samedi",
-        "sunday": "dimanche"
-    }
-    
-    # Si "today" est demandé, déterminer le jour actuel
-    if day == "today":
-        today = datetime.now().strftime("%A").lower()
-        day = today
-    
-    schedule = await asyncio.to_thread(get_schedule, day)
-    text = format_schedule(schedule, day)
-    keyboard = create_schedule_keyboard()
-    
+    day = parse_day(context.args[0]) if context.args else None
+    text, keyboard = await asyncio.to_thread(render_schedule, day)
     await update.message.reply_text(text, parse_mode="HTML", reply_markup=keyboard)
 
 

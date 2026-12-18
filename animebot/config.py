@@ -9,6 +9,13 @@ TOKEN = os.getenv("TOKEN")
 # Emplacement de la base SQLite. En hébergement, le pointer vers un volume persistant (ex. /data/anime_bot.db)
 DB_PATH = os.getenv("DB_PATH", "anime_bot.db")
 
+# Planning des sorties : AnimeSchedule.net (facultatif, nécessite un jeton d'application).
+# Sans jeton, ou si le service ne répond pas, le bot utilise AniList.
+ANIMESCHEDULE_TOKEN = os.getenv("ANIMESCHEDULE_TOKEN") or None
+# raw = diffusion japonaise, sub = sortie sous-titrée anglaise, dub = doublage anglais
+ANIMESCHEDULE_AIR_TYPE = os.getenv("ANIMESCHEDULE_AIR_TYPE", "raw")
+ANIMESCHEDULE_API_URL = "https://animeschedule.net/api/v3"
+
 STREAMING_SITES = [
     {
         "name": "VoirAnime",

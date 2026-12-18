@@ -21,7 +21,10 @@ assert "stubs" not in telegram.__file__, "ce test doit utiliser la vraie bibliot
 
 from animebot.handlers import register_handlers  # noqa: E402
 from animebot.text_utils import search_key  # noqa: E402
-from animebot.ui import keyboards  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+from animebot.services.schedule import Release  # noqa: E402
+from animebot.ui import keyboards, schedule_view  # noqa: E402
 
 app = Application.builder().token(os.environ["TOKEN"]).concurrent_updates(True).build()
 register_handlers(app)
@@ -29,6 +32,9 @@ handlers = [h for group in app.handlers.values() for h in group]
 
 characters = [{"character": {"mal_id": -n, "name": f"N{n}"}, "role": "Main"} for n in range(1, 14)]
 results = [{"mal_id": n, "title": "T", "name": "N"} for n in range(1, 12)]
+items = [Release(title="T" * 90, air_at=datetime.now(timezone.utc), episode=3, mal_id=5),
+         Release(title="U", air_at=datetime.now(timezone.utc), route="r")]
+items[0].callback, items[1].callback = "anime_5", "sch_123456"
 markups = [
     keyboards.create_anime_navigation_keyboard(1, 42),
     keyboards.create_lists_keyboard(1, 42),
@@ -36,7 +42,8 @@ markups = [
     keyboards.create_characters_list_keyboard(characters, 1, 0),
     keyboards.create_search_pagination_keyboard(results, 11, search_key("é" * 100), "character"),
     keyboards.create_top_anime_keyboard("all", 2, 3),
-    keyboards.create_schedule_keyboard(),
+    schedule_view.create_schedule_keyboard(items, "thursday", 2, 3, "animeschedule"),
+    schedule_view.create_schedule_keyboard(items, None, 1, 3, "anilist"),
     keyboards.create_profile_keyboard(),
     keyboards.create_watchlist_keyboard(),
     keyboards.create_back_button_keyboard(1),
