@@ -201,30 +201,6 @@ def create_top_anime_keyboard(current_filter="all", current_page=1, total_pages=
     return InlineKeyboardMarkup(filter_buttons)
 
 
-def create_schedule_keyboard():
-    """Crée un clavier pour la navigation du planning"""
-    days = [
-        [
-            InlineKeyboardButton("📅 Aujourd'hui", callback_data="schedule_today"),
-            InlineKeyboardButton("📅 Semaine", callback_data="schedule_week"),
-        ],
-        [
-            InlineKeyboardButton("🗓️ Lundi", callback_data="schedule_monday"),
-            InlineKeyboardButton("🗓️ Mardi", callback_data="schedule_tuesday"),
-            InlineKeyboardButton("🗓️ Mercredi", callback_data="schedule_wednesday"),
-        ],
-        [
-            InlineKeyboardButton("🗓️ Jeudi", callback_data="schedule_thursday"),
-            InlineKeyboardButton("🗓️ Vendredi", callback_data="schedule_friday"),
-            InlineKeyboardButton("🗓️ Samedi", callback_data="schedule_saturday"),
-        ],
-        [
-            InlineKeyboardButton("🗓️ Dimanche", callback_data="schedule_sunday"),
-        ]
-    ]
-    return InlineKeyboardMarkup(days)
-
-
 def create_profile_keyboard():
     """Crée un clavier pour le profil utilisateur"""
     keyboard = [

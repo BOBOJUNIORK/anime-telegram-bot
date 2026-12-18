@@ -128,6 +128,38 @@ class AnimeDatabase:
             )
         ''')
         
+        # Liens du planning AnimeSchedule : un identifiant court par anime (callback_data <= 64 octets)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS schedule_routes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                route TEXT UNIQUE NOT NULL,
+                title TEXT,
+                mal_id INTEGER
+            )
+        ''')
+        
+        conn.commit()
+        conn.close()
+    
+    def schedule_route_key(self, route, title=None):
+        """Identifiant court d'un anime AnimeSchedule (le crée si besoin)."""
+        conn = sqlite3.connect(self.db_path)
+        conn.execute("INSERT OR IGNORE INTO schedule_routes (route, title) VALUES (?, ?)", (route, title))
+        key = conn.execute("SELECT id FROM schedule_routes WHERE route = ?", (route,)).fetchone()[0]
+        conn.commit()
+        conn.close()
+        return key
+
+    def get_schedule_route(self, key):
+        """Retourne {'route', 'title', 'mal_id'} pour un identifiant court, ou None."""
+        conn = sqlite3.connect(self.db_path)
+        row = conn.execute("SELECT route, title, mal_id FROM schedule_routes WHERE id = ?", (key,)).fetchone()
+        conn.close()
+        return {"route": row[0], "title": row[1], "mal_id": row[2]} if row else None
+
+    def set_schedule_mal_id(self, key, mal_id):
+        conn = sqlite3.connect(self.db_path)
+        conn.execute("UPDATE schedule_routes SET mal_id = ? WHERE id = ?", (mal_id, key))
         conn.commit()
         conn.close()
     

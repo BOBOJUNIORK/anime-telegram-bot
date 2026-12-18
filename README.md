@@ -31,6 +31,17 @@ Variables d'environnement, lues depuis `.env` ou depuis l'hébergeur :
 |------------|-------------|----------------------------------------------------------------------|
 | `TOKEN`    | oui         | Jeton du bot (@BotFather). Ne jamais le mettre dans le code ni sur GitHub. |
 | `DB_PATH`  | non         | Fichier SQLite (défaut : `anime_bot.db`). En hébergement : un volume persistant, ex. `/data/anime_bot.db`. |
+| `ANIMESCHEDULE_TOKEN` | non | Jeton d'application [AnimeSchedule.net](https://animeschedule.net) pour le planning (voir ci-dessous). Sans lui, le planning vient d'AniList. |
+| `ANIMESCHEDULE_AIR_TYPE` | non | `raw` (défaut : diffusion japonaise), `sub` (sortie sous-titrée anglaise), `dub` ou `all`. |
+
+## Planning des sorties (`/planning`)
+
+- `/planning`, `/planning jeudi`, `/planning monday`, `/planning aujourd'hui` ; mêmes choix avec les boutons.
+- Chaque épisode affiche **son heure en GMT (UTC)** et **son numéro** ; chaque titre est un bouton qui ouvre sa fiche. La liste est paginée : toute la semaine est accessible.
+- Les jours sont ceux du GMT : un épisode diffusé le soir au Japon peut tomber le matin du jour précédent.
+- **Sources** : AnimeSchedule.net si `ANIMESCHEDULE_TOKEN` est renseigné, sinon (ou si le service ne répond pas, ou refuse le jeton) AniList, qui n'exige aucune clé. Le message indique la source utilisée.
+- **Obtenir un jeton AnimeSchedule** : créer un compte, puis une application dans `https://animeschedule.net/users/<votre_nom>/settings/api`. Le jeton va dans `.env` ou dans les variables de l'hébergeur, jamais dans le code ni sur GitHub.
+- **Conditions de l'API AnimeSchedule** : usage non commercial uniquement (autorisation écrite sinon), crédit visible « Powered by AnimeSchedule.net » avec lien (le bot l'affiche), 120 requêtes par minute (le planning est mis en cache 20 minutes), pas d'entraînement d'IA ni de copie systématique des données.
 
 ## Docker
 
@@ -75,7 +86,7 @@ animebot/
   config.py              variables d'environnement, URL
   database.py            SQLite
   text_utils.py          nettoyage de texte, coupe aux fins de phrase
-  services/              AniList, similarité, traduction, Nautiljon, streaming, succès, recommandations
+  services/              AniList, planning (AnimeSchedule + AniList), similarité, traduction, Nautiljon, streaming, succès, recommandations
   ui/                    textes, claviers, fiches
   handlers/              commandes, messages, erreurs
     callbacks/           boutons : un module par thème et une table de routage

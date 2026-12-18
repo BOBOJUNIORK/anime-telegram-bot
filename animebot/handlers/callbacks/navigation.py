@@ -1,10 +1,14 @@
 """Pagination, classement et planning."""
 import asyncio
-from datetime import datetime
 
-from ...services.anilist import get_schedule, get_top_anime
-from ...ui.formatting import format_schedule, format_top_anime_list
-from ...ui.keyboards import create_schedule_keyboard, create_search_pagination_keyboard, create_top_anime_keyboard
+from telegram.error import BadRequest
+
+from ...services.anilist import get_anime_by_id, get_top_anime
+from ...services.schedule import parse_day, resolve_mal_id
+from ...ui.formatting import format_top_anime_list
+from ...ui.keyboards import create_search_pagination_keyboard, create_top_anime_keyboard
+from ...ui.schedule_view import render_schedule
+from ...ui.views import display_anime_with_navigation
 from ..common import callback
 
 
@@ -55,21 +59,28 @@ async def on_top(query, context):
 
 @callback()
 async def on_schedule(query, context):
-    data = query.data
-    # Gestion du planning
-    day = data.split("_")[1]
+    """schedule_<jour|today|week>[_<page>]"""
+    parts = query.data.split("_")
+    day = parse_day(parts[1])        # None = semaine entière
+    page = int(parts[2]) if len(parts) > 2 else 1
+    text, keyboard = await asyncio.to_thread(render_schedule, day, page)
+    try:
+        await query.edit_message_text(text, parse_mode="HTML", reply_markup=keyboard)
+    except BadRequest as error:
+        if "not modified" not in str(error).lower():   # même jour recliqué : rien à changer
+            raise
 
-    if day == "today":
-        today = datetime.now().strftime("%A").lower()
-        day = today
-    elif day == "week":
-        day = None
 
-    schedule = await asyncio.to_thread(get_schedule, day)
-    text = format_schedule(schedule, day)
-    keyboard = create_schedule_keyboard()
-
-    await query.edit_message_text(text, parse_mode="HTML", reply_markup=keyboard)
+@callback()
+async def on_schedule_anime(query, context):
+    """sch_<identifiant court> : fiche d'un anime du planning AnimeSchedule."""
+    key = int(query.data.split("_")[1])
+    mal_id = await asyncio.to_thread(resolve_mal_id, key)
+    anime = await asyncio.to_thread(get_anime_by_id, mal_id) if mal_id else None
+    if anime:
+        await display_anime_with_navigation(query, anime)
+    else:
+        await query.message.reply_text("❌ Fiche introuvable pour cet anime.", parse_mode="HTML")
 
 
 @callback()

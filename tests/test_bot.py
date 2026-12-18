@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -36,7 +37,9 @@ from animebot.services import anilist  # noqa: E402
 from animebot.services.recommendations import get_personal_recommendations  # noqa: E402
 from animebot.services.similarity import franchise_key, get_similar_anime  # noqa: E402
 from animebot.text_utils import cut_at_sentence, search_key, split_message, visible_length  # noqa: E402
-from animebot.ui import formatting, keyboards, views  # noqa: E402
+from animebot.services import schedule  # noqa: E402
+from animebot.services.schedule import Release  # noqa: E402
+from animebot.ui import formatting, keyboards, schedule_view, views  # noqa: E402
 
 os.chdir(_previous)
 db.db_path = os.path.join(TMP, "test.db")
@@ -57,7 +60,7 @@ class FakeApp:
 APP = FakeApp()
 register_handlers(APP)
 
-from fakes import CHARACTER, MEDIA, fake_anilist  # noqa: E402
+from fakes import CHARACTER, MEDIA, fake_anilist, fake_animeschedule_get  # noqa: E402
 
 
 class Recorder:
@@ -147,7 +150,10 @@ class RoutingTests(BotTestCase):
             keyboards.create_search_pagination_keyboard(results, 1, "naruto", "anime"),
             keyboards.create_search_pagination_keyboard(results, 1, "naruto", "character"),
             keyboards.create_top_anime_keyboard("all", 2, 3),
-            keyboards.create_schedule_keyboard(),
+            schedule_view.create_schedule_keyboard(
+                [Release(title="T", air_at=datetime.now(timezone.utc), mal_id=5, episode=1, callback="anime_5"),
+                 Release(title="U", air_at=datetime.now(timezone.utc), route="r", callback="sch_9")],
+                "thursday", 2, 3, "animeschedule"),
             keyboards.create_profile_keyboard(),
             keyboards.create_watchlist_keyboard(),
             keyboards.create_back_button_keyboard(1),
@@ -160,7 +166,7 @@ class RoutingTests(BotTestCase):
 
     def test_every_button_runs_and_is_answered_once(self):
         for data in ["anime_1", "synopsis_1", "details_1", "studio_1", "trailer_1", "similar_1",
-                     "streaming_1", "top_all_1", "schedule_week", "anime_chars_1", "character_-5", "bio_-5",
+                     "streaming_1", "top_all_1", "schedule_week", "schedule_thursday_2", "schedule_today", "sch_1", "anime_chars_1", "character_-5", "bio_-5",
                      "fav_1", "lists_1", "watch_plan_1", "progress_1", "progress_1_up",
                      "profile_main", "profile_favorites", "profile_watchlist", "watchlist_plan",
                      "profile_stats", "profile_achievements", "profile_recommendations",
@@ -254,7 +260,9 @@ class FeatureTests(BotTestCase):
         anime = {"mal_id": 1, "title": "T", "score": None, "episodes": None, "year": None}
         text = (formatting.format_anime_basic_info(anime)
                 + formatting.format_top_anime_list([anime], "all", 1, 1)
-                + formatting.format_schedule([anime]))
+                + schedule_view.format_schedule_page(
+                    [Release(title="T", air_at=datetime.now(timezone.utc))], None, 1, 1, 1, "anilist",
+                    schedule.week_bounds()[0], datetime.now(timezone.utc)))
         self.assertNotIn("None", text)
 
     def test_long_description_keeps_valid_html(self):
@@ -265,6 +273,188 @@ class FeatureTests(BotTestCase):
 
     def test_long_search_fits_in_button_data(self):
         self.assertLessEqual(len(f"page_character_{search_key('é' * 100)}_99".encode()), 64)
+
+
+class ScheduleTests(BotTestCase):
+    NOW = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)   # un jeudi
+
+    def setUp(self):
+        super().setUp()
+        conn = sqlite3.connect(db.db_path)
+        conn.execute("DELETE FROM schedule_routes")
+        conn.commit()
+        conn.close()
+        schedule.reset_cache()
+        self.addCleanup(schedule.reset_cache)
+        self.token = None
+
+    def use_animeschedule(self, getter=fake_animeschedule_get):
+        for target, name, value in ((schedule, "ANIMESCHEDULE_TOKEN", "jeton"), (requests, "get", getter)):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def render(self, day=None, page=1):
+        text, markup = schedule_view.render_schedule(day, page, now=self.NOW)
+        return text, [b for b in buttons(markup) if b.callback_data]
+
+    def test_day_shows_episode_number_and_gmt_time(self):
+        text, _ = self.render("thursday")
+        self.assertIn("GMT", text)
+        self.assertIn("<b>01:00</b> · Titre 0 &amp; &lt;Cie&gt; · Ép. 1", text)
+        self.assertIn("Jeudi 17 décembre", text)
+
+    def test_titles_are_buttons_to_the_card(self):
+        _, found = self.render("thursday")
+        self.assertEqual([b.callback_data for b in found[:2]], ["anime_100", "anime_101"])
+        self.assertIn("Ép. 1", found[0].text)
+
+    def test_entries_without_mal_id_or_adult_are_skipped(self):
+        text, _ = self.render("thursday", 3)
+        self.assertNotIn("Sans fiche", text)
+        self.assertNotIn("Adulte", text)
+
+    def test_whole_week_is_reachable_page_by_page(self):
+        seen, page, pages = [], 1, 1
+        while page <= pages:
+            text, found = self.render(None, page)
+            seen += [b.callback_data for b in found if b.callback_data.startswith("anime_")]
+            pages = int(re.search(r"page \d+/(\d+)", text).group(1))
+            page += 1
+        self.assertEqual(len(seen), 27)          # 21 le jeudi + 6 les autres jours
+        self.assertGreater(pages, 1)
+
+    def test_page_number_is_clamped(self):
+        text, _ = self.render("thursday", 99)
+        self.assertIn("page 3/3", text)
+
+    def test_buttons_fit_telegram_limit(self):
+        for day in (None, "thursday", "monday"):
+            for page in (1, 2, 3):
+                for button in self.render(day, page)[1]:
+                    self.assertLessEqual(len(button.callback_data.encode()), 64)
+                    self.assertLessEqual(len(button.text), 64)
+
+    def test_text_fits_telegram_limit(self):
+        for day in (None, "thursday"):
+            for page in (1, 2, 3):
+                self.assertLessEqual(visible_length(html.unescape(re.sub("<[^>]+>", "", self.render(day, page)[0]))), 4096)
+
+    def test_empty_day(self):
+        text, _ = self.render("saturday", 1)
+        self.assertIn("Jour 5", text)           # le samedi a bien une sortie
+        with patch.object(anilist, "_anilist_request", lambda q, v=None: {"Page": {"airingSchedules": [], "pageInfo": {}}}):
+            schedule.reset_cache()
+            text, _ = self.render("saturday", 1)
+        self.assertIn("Aucune sortie", text)
+
+    def test_parse_day(self):
+        for word, expected in (("monday", "monday"), ("Lundi", "monday"), ("today", "thursday"),
+                               ("aujourd'hui", "thursday"), ("week", None), ("blabla", None), (None, None)):
+            self.assertEqual(schedule.parse_day(word, self.NOW), expected, word)
+
+    # ---- AnimeSchedule
+
+    def test_parse_item_accepts_any_key_case_and_long_fractions(self):
+        camel = schedule.parse_animeschedule_item(
+            {"title": "A", "route": "a", "episodeDate": "2026-12-17T15:30:00Z", "episodeNumber": 11})
+        pascal = schedule.parse_animeschedule_item(
+            {"Title": "A", "Route": "a", "EpisodeDate": "2026-12-17T15:30:00.1234567Z", "EpisodeNumber": 11})
+        for release in (camel, pascal):
+            self.assertEqual((release.episode, release.air_at.hour, release.air_at.minute), (11, 15, 30))
+
+    def test_parse_item_rejects_unusable_data(self):
+        for item in ({"title": "A", "route": "a", "episodeDate": "0001-01-01T00:00:00Z"},
+                     {"title": "A", "episodeDate": "2026-12-17T15:30:00Z"}, "texte", None, {}):
+            self.assertIsNone(schedule.parse_animeschedule_item(item))
+
+    def test_parse_item_multiple_episodes_and_delay(self):
+        double = schedule.parse_animeschedule_item({"title": "A", "route": "a", "episodeDate": "2026-12-17T15:30:00Z",
+                                                    "episodeNumber": 12, "subtractedEpisodeNumber": 11})
+        self.assertEqual((double.episode_start, double.episode), (11, 12))
+        same = schedule.parse_animeschedule_item({"title": "A", "route": "a", "episodeDate": "2026-12-17T15:30:00Z",
+                                                  "episodeNumber": 5, "subtractedEpisodeNumber": 5})
+        self.assertIsNone(same.episode_start)        # valeur incohérente : on affiche « Ép. 5 » seul
+        late = schedule.parse_animeschedule_item({"title": "A", "route": "a", "episodeDate": "2026-12-17T15:30:00Z",
+                                                  "episodeNumber": 3, "airingStatus": "delayed-air"})
+        self.assertTrue(late.delayed)
+
+    def test_uses_animeschedule_when_token_is_set(self):
+        self.use_animeschedule()
+        text, found = self.render("thursday", 2)
+        self.assertIn("Source : AnimeSchedule.net", text)
+        self.assertIn("Ép. 11-12", text)
+        self.assertIn("reporté", text)
+        self.assertTrue(all(b.callback_data.startswith(("sch_", "schedule_", "noop")) for b in found))
+        links = [b.url for b in buttons(schedule_view.render_schedule("thursday", 1, self.NOW)[1]) if b.url]
+        self.assertEqual(links, ["https://animeschedule.net"])      # crédit exigé par les conditions de l'API
+
+    def test_falls_back_to_anilist_when_animeschedule_fails(self):
+        import itertools
+        failures = (lambda *a, **k: fake_animeschedule_get(*a, **dict(k, headers={})),         # jeton refusé (401)
+                    lambda *a, **k: (_ for _ in ()).throw(requests.exceptions.ConnectionError()),
+                    lambda *a, **k: type(fake_animeschedule_get(*a, **k))(200, {"erreur": "format inattendu"}))
+        for failure in failures:
+            with self.subTest():
+                schedule.reset_cache()
+                with patch.object(schedule, "ANIMESCHEDULE_TOKEN", "jeton"), patch.object(requests, "get", failure):
+                    text, _ = self.render("thursday")
+                self.assertIn("Source : AniList", text)
+
+    def test_card_found_through_animeschedule_page(self):
+        self.use_animeschedule()
+        text, found = self.render("thursday", 2)
+        key = next(b.callback_data for b in found if "Sword" in b.text)
+        log = press(key)
+        self.assertEqual(len(log.named("answer")), 1)
+        photo = log.named("reply_photo")[0]
+        self.assertIn("Naruto", photo[2]["caption"])     # fiche renvoyée par la fausse AniList
+
+    def test_mal_id_comes_from_animeschedule_page_then_is_remembered(self):
+        calls = []
+
+        def counting(url, **kwargs):
+            calls.append(url)
+            return fake_animeschedule_get(url, **kwargs)
+        self.use_animeschedule(counting)
+        key = db.schedule_route_key("sword-sorcery-2", "Sword")
+        self.assertEqual(schedule.resolve_mal_id(key), 777)
+        self.assertEqual(schedule.resolve_mal_id(key), 777)
+        self.assertEqual(len([c for c in calls if "/anime/" in c]), 1)
+
+    def test_mal_id_falls_back_to_title_search(self):
+        self.use_animeschedule()
+        key = db.schedule_route_key("route-inconnue", "Naruto")
+        self.assertEqual(schedule.resolve_mal_id(key), 1)       # la fausse recherche AniList renvoie Naruto (id 1)
+
+    def test_unknown_button_key_does_not_crash(self):
+        log = press("sch_424242")
+        self.assertEqual(len(log.named("reply_text")), 1)
+
+    # ---- cache
+
+    def test_week_is_cached_then_refreshed(self):
+        calls = []
+
+        def counting(query, variables=None):
+            calls.append(1)
+            return fake_anilist(query, variables)
+        with patch.object(anilist, "_anilist_request", counting):
+            schedule.get_week_releases(self.NOW)
+            schedule.get_week_releases(self.NOW)
+            self.assertEqual(len(calls), 1)
+            schedule._cache["at"] -= schedule.CACHE_SECONDS + 1
+            schedule.get_week_releases(self.NOW)
+            self.assertEqual(len(calls), 2)
+            schedule.get_week_releases(self.NOW + timedelta(days=7))   # semaine suivante
+            self.assertEqual(len(calls), 3)
+
+    def test_stale_data_is_kept_when_sources_fail(self):
+        schedule.get_week_releases(self.NOW)
+        schedule._cache["at"] -= schedule.CACHE_SECONDS + 1
+        with patch.object(anilist, "_anilist_request", lambda q, v=None: None):
+            releases, source = schedule.get_week_releases(self.NOW)
+        self.assertEqual(len(releases), 27)
 
 
 class DescriptionTests(BotTestCase):
